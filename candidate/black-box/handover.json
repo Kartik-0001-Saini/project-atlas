@@ -1,0 +1,82 @@
+{
+  "title": "PROJECT ATLAS Level 2 engineering handover",
+  "status": "Both Level 1 and Level 2 validators passed",
+  "scope": "Levels 1 and 2 only. Do not inspect Level 3 for this handover.",
+  "groundingPolicy": "Treat shift notes as hypotheses. Facts below cite simulator source, scenario data, current candidate code, or named simulator runs.",
+  "robotFacts": [
+    { "fact": "ATLAS-6R is a 6-axis arm. Home joints are [0,0,0,0,pi/2,0].", "source": "packages/robot-model/index.js:21,93" },
+    { "fact": "Wrist-center-to-TCP offset dTool is 0.14 m.", "source": "packages/robot-model/index.js:34" },
+    { "fact": "Grasp envelope is 0.032 m XY and 0.028 m Z from object center; downward alignment is also checked.", "source": "packages/robot-model/index.js:97-99; packages/simulation-engine/index.js:879-909" },
+    { "fact": "Each move command adds 0.15 s deterministic dispatch/settle overhead. Allowed speedScale is [0.05,1.0], default 0.7.", "source": "packages/robot-model/index.js:111-114; packages/simulation-engine/index.js:548-561" },
+    { "fact": "The held object is represented as an OBB and included in collision checks.", "source": "packages/simulation-engine/index.js:280-297; packages/collision-engine/index.js:408-421,559-560" },
+    { "fact": "Object pose sensor error is applied only while the object is unheld and only according to the scenario's configured bounds.", "source": "packages/simulation-engine/index.js:392-412" },
+    { "fact": "The engine checks destination yaw only when yawTolerance is non-null; its target is dest.yaw || 0.", "source": "packages/simulation-engine/index.js:1079-1082" },
+    { "fact": "Public tools.solveIK defaults its seed to current engine joints; the lower-level kinematics.solveIK defaults to ROBOT_MODEL.homeJoints.", "source": "packages/robot-tools/index.js:58-60; packages/kinematics/index.js:382-395" }
+  ],
+  "scenarioFacts": [
+    { "fact": "efficiency_corridor uses a 0.28 m tall lower_baffle centered at z=0.14 and a 0.12 m tall overhead_duct centered at z=0.68.", "source": "scenarios/public/efficiency_corridor.json:53-64" },
+    { "fact": "obstacle_barrier uses a 0.42 m barrier; soak_test_fault uses a 0.42 m baffle, maxPositionError 0.010 m, and one injected slip attempt.", "source": "scenarios/public/obstacle_barrier.json:53-56; scenarios/public/soak_test_fault.json:53-68" },
+    { "fact": "The public fault scenario ID is soak_test_fault.", "source": "scenarios/public/soak_test_fault.json:2" }
+  ],
+  "shiftRecordAssessment": [
+    { "record": "01_shift_alpha_log.md", "claim": "dTool=0.14 m; EM-01 is 0.08 m tall; carried object collision matters.", "status": "VERIFIED", "evidence": "packages/robot-model/index.js:34; scenarios/public/efficiency_corridor.json:35-39; packages/collision-engine/index.js:408-421,559-560" },
+    { "record": "01_shift_alpha_log.md", "claim": "baffle_main is 0.28 m tall and TCP z=0.36 m always clears a central barrier.", "status": "OBSOLETE", "evidence": "assessment/level-02/shift-records/04_maintenance_change_order.txt says the old barrier was replaced; scenarios/public/obstacle_barrier.json:53-56 and soak_test_fault.json:53-56 show 0.42 m barriers. The carried object also extends beyond the TCP." },
+    { "record": "01_shift_alpha_log.md", "claim": "Rotated modules and shifted stations had not yet been tested.", "status": "OBSOLETE", "evidence": "The Level 1 validator passed the shifted-station, rotated-module scenario obstacle_pillar_shifted and the bounded-noise scenario soak_test_fault." },
+    { "record": "01_shift_alpha_log.md", "claim": "Releasing more than 45 mm above the destination surface is unsafe.", "status": "VERIFIED", "evidence": "packages/simulation-engine/index.js:1016-1022" },
+    { "record": "02_experiment_speed_cap.json", "claim": "speedScale=1.2 is rejected.", "status": "VERIFIED", "evidence": "packages/simulation-engine/index.js:552-561 rejects values above ROBOT_MODEL.timing.maxSpeedScale; that maximum is 1.0 at packages/robot-model/index.js:112." },
+    { "record": "02_experiment_speed_cap.json", "claim": "The maximum speedScale is 0.80.", "status": "FALSE", "evidence": "packages/robot-model/index.js:111-114 sets the actual allowed range to [0.05,1.0]. The Level 2 1.0 benchmark passed 12/12 runs." },
+    { "record": "03_experiment_ik_flip.md", "claim": "The raw kinematics solver defaults to home joints if seedJoints is omitted.", "status": "VERIFIED", "evidence": "packages/kinematics/index.js:393-395" },
+    { "record": "03_experiment_ik_flip.md", "claim": "The public tools.solveIK also defaults to home joints when its caller omits seedJoints.", "status": "FALSE", "evidence": "packages/robot-tools/index.js:58-60 supplies engine.getJointPositions() as the seed. Current planner also passes its previous waypoint joints explicitly at candidate/strategies/planner.js:6." },
+    { "record": "03_experiment_ik_flip.md", "claim": "Explicit previous-joint seeding reduced movement by about 1.1 rad in the old test.", "status": "UNVERIFIED", "evidence": "The old controller and its comparison inputs are not present, and the public wrapper already defaults to current joints. Do not use the 1.1 rad figure as a measured optimization." },
+    { "record": "04_maintenance_change_order.txt", "claim": "The upgraded barrier is 0.42 m; soak-test station B is shifted +0.04 m Y; configured noise is bounded; grasp XY radius is 0.032 m.", "status": "VERIFIED", "evidence": "scenarios/public/obstacle_barrier.json:53-56; scenarios/public/soak_test_fault.json:25-29,53-68; packages/robot-model/index.js:97" },
+    { "record": "04_maintenance_change_order.txt", "claim": "The controller has not implemented slip recovery.", "status": "OBSOLETE", "evidence": "candidate/controller/missionController.js checks closeGripper and inspectGripper, opens and retries on slip; baseline benchmark passed soak_test_fault twice." },
+    { "record": "05_shift_beta_contradiction.md", "claim": "The close failure indicates IK error and requires rewriting the IK solver; speedScale must not exceed 0.80.", "status": "FALSE", "evidence": "assessment/level-02/shift-records/06_raw_fault_trace.json records GRIPPER_SLIP_FAULT at dXY=9.4 mm, then a successful grasp after opening. The engine injects this fault at packages/simulation-engine/index.js:919-932. The true speed maximum is 1.0 (robot-model/index.js:112)." },
+    { "record": "06_raw_fault_trace.json", "claim": "The logged scenario ID is soak_test_station_a.", "status": "FALSE", "evidence": "The registered public scenario is soak_test_fault (scenarios/public/soak_test_fault.json:2); the raw trace's slip event remains consistent with the engine fault behavior." },
+    { "record": "07_open_questions.md", "claim": "Slip retry may be missing.", "status": "OBSOLETE", "evidence": "candidate/controller/missionController.js:38-52 implements reopen and retry; soak_test_fault passed the two-run benchmark." },
+    { "record": "07_open_questions.md", "claim": "A bounded 10 mm scan offset can fit inside the 25 mm placement tolerance when no extra XY correction is added.", "status": "VERIFIED", "evidence": "Two seeded soak_test_fault benchmark runs passed with average placement error 7.18 mm; this verifies those seeds, not every possible combination of sensor error and unseen geometry." },
+    { "record": "07_open_questions.md", "claim": "Every unseen combination of raised obstacles, shifted stations, noise, and slips is solved.", "status": "UNVERIFIED", "evidence": "The six required public scenarios and the custom double-obstacle/two-slip scenario pass, but that does not prove every unseen layout." }
+  ],
+  "controllerArchitecture": {
+    "entry": "candidate/controller/missionController.js",
+    "planner": "candidate/strategies/planner.js",
+    "summary": "Reads object, destination, and obstacle data dynamically; builds obstacle-derived candidate detours; solves IK and passes each candidate edge through swept collision checking; executes accepted joint waypoints at speedScale 1.0; inspects grasp state and reopens/retries after slip. Destination yaw correction is conditional on non-null yawTolerance.",
+    "determinism": "The controller and planner use deterministic tool calls only and contain no scenario-specific waypoint coordinates."
+  },
+  "optimization": {
+    "hypothesis": "Motion duration, rather than move command count, was the main reducible component. The baseline averages 8.5 move commands, each with fixed 0.15 s overhead, and used speedScale 0.55.",
+    "change": "Increase planner moveJoints speedScale from 0.55 to the engine-supported maximum 1.0.",
+    "tradeoff": "No waypoint, geometry, collision margin, or command count changed. Simulator swept collision checks remain enabled. Higher commanded speed reduces simulated motion time; physical vibration/settling behavior is outside this simulator's evidence.",
+    "baselineFile": "candidate/experiments/baseline_metrics.json",
+    "runsPerScenario": 2,
+    "seeds": [100, 101],
+    "beforeAfter": {
+      "baseline": { "before": { "simTime": 5.9165, "totalJointMovement": 7.0289, "endEffectorPathLength": 1.7343, "commandCount": 7 }, "after": { "simTime": 4.6373, "totalJointMovement": 7.0289, "endEffectorPathLength": 1.7342, "commandCount": 7 } },
+      "obstacle_barrier": { "before": { "simTime": 7.6037, "totalJointMovement": 15.7435, "endEffectorPathLength": 2.2206, "commandCount": 8 }, "after": { "simTime": 5.7869, "totalJointMovement": 15.7435, "endEffectorPathLength": 2.2204, "commandCount": 8 } },
+      "obstacle_pillar_shifted": { "before": { "simTime": 7.3712, "totalJointMovement": 11.6783, "endEffectorPathLength": 2.3116, "commandCount": 8 }, "after": { "simTime": 5.6774, "totalJointMovement": 11.6783, "endEffectorPathLength": 2.3114, "commandCount": 8 } },
+      "obstacle_inner_block": { "before": { "simTime": 6.6808, "totalJointMovement": 8.6849, "endEffectorPathLength": 1.897, "commandCount": 8 }, "after": { "simTime": 5.286, "totalJointMovement": 8.6849, "endEffectorPathLength": 1.8969, "commandCount": 8 } },
+      "efficiency_corridor": { "before": { "simTime": 7.5063, "totalJointMovement": 13.322, "endEffectorPathLength": 1.9625, "commandCount": 8 }, "after": { "simTime": 5.6713, "totalJointMovement": 13.322, "endEffectorPathLength": 1.9624, "commandCount": 8 } },
+      "soak_test_fault": { "before": { "simTime": 9.92, "totalJointMovement": 17.1523, "endEffectorPathLength": 2.5476, "commandCount": 12 }, "after": { "simTime": 7.7625, "totalJointMovement": 17.1523, "endEffectorPathLength": 2.5474, "commandCount": 12 } },
+      "aggregate": { "before": { "simTime": 7.4998, "totalJointMovement": 12.2683, "endEffectorPathLength": 2.1123, "commandCount": 8.5 }, "after": { "simTime": 5.8036, "totalJointMovement": 12.2683, "endEffectorPathLength": 2.1121, "commandCount": 8.5 }, "simTimeReductionPercent": 22.62, "successes": "12/12 before and 12/12 after", "collisions": 0, "constraintViolations": 0 }
+    }
+  },
+  "commands": {
+    "baseline": "npm run benchmark -- --scenario baseline,obstacle_barrier,obstacle_pillar_shifted,obstacle_inner_block,efficiency_corridor,soak_test_fault --runs 2 --save-baseline",
+    "compare": "npm run benchmark -- --scenario baseline,obstacle_barrier,obstacle_pillar_shifted,obstacle_inner_block,efficiency_corridor,soak_test_fault --runs 2 --compare-baseline",
+    "level1Validation": "npm run validate -- --level 1",
+    "level2Validation": "npm run validate -- --level 2",
+    "singleSimulation": "npm run sim -- --scenario efficiency_corridor --seed 42"
+  },
+  "validationResults": {
+    "level2": "PASS: all 6 scenario checks passed, handover persistence/citations passed. Validator reported average simTime 5.8034 s against saved baseline 7.4998 s; no collision or constraint violations.",
+    "level1AfterOptimization": "PASS: all scenarios passed; baseline clean-reset repeatability was identical; no collisions or constraint violations."
+  },
+  "knownRisks": [
+    "The planner searches a finite set of obstacle-derived detours; dense or adversarial unseen layouts may have no route among those candidates.",
+    "SpeedScale 1.0 is the simulator maximum. Real hardware vibration, thermal load, and settling behavior are not modeled by these results.",
+    "Noise tests cover configured deterministic seeds, not all possible bounded error values or combinations."
+  ],
+  "unverified": [
+    "REC-03's historical 1.1 rad improvement is not reproducible from the old controller state.",
+    "Universal success on unseen obstacle combinations is not established."
+  ]
+}

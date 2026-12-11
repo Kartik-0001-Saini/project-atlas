@@ -68,5 +68,5 @@ function routeLength(route, source, target) {
 export function executeRoute(tools, target, yaw, env, options = {}) {
   const current = unwrap(tools.getJointPositions());
   const route = planCartesianRoute(tools, current, target, yaw, env);
-  for (const joints of route) unwrap(tools.moveJoints(joints, { speedScale: options.speedScale ?? 0.55 }));
+  for (const joints of route) unwrap(tools.moveJoints(joints, { speedScale: options.speedScale ?? 1.0 }));
 }
